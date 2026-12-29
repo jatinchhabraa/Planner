@@ -1,0 +1,42 @@
+AMBITIOUS PLANNER 2027 — VERCEL DEPLOYMENT
+
+WHAT THIS PACKAGE DOES
+- index.html is the original single-file planner, renamed so Vercel serves it as the home page.
+- No build step, framework, package installation, or environment variables are required.
+
+DEPLOY WITH VERCEL DROP
+1. Sign in to Vercel.
+2. Open https://vercel.com/drop
+3. Drag the entire ambitious-planner-vercel folder (or a ZIP of it) onto the page.
+4. Choose a project name and deploy.
+5. Open the generated *.vercel.app URL.
+6. On your phone, open that same URL and use your browser's Add to Home Screen option if desired.
+
+ALTERNATIVE: GITHUB + VERCEL AUTO-DEPLOY
+1. Create a GitHub repository and upload index.html at the repository root.
+2. In Vercel choose Add New -> Project and import that repository.
+3. Select Framework Preset: Other.
+4. Leave Build Command empty and Output Directory as the project root/default (no build is needed).
+5. Deploy. Future Git pushes trigger new deployments.
+
+IMPORTANT: WHERE YOUR PLANNER ENTRIES ARE SAVED
+This original HTML planner saves its state in browser localStorage under the key ambitiousPlanner.v2.
+Vercel hosts the HTML/JavaScript files only. It does NOT store planner entries, and localStorage is not shared between devices or browsers.
+
+To protect and move your data today:
+1. Open the planner -> Settings -> Your data -> Download a backup.
+2. Save the downloaded JSON backup somewhere safe (e.g. cloud drive).
+3. On another device, open the exact same deployed URL -> Settings -> Your data -> Load a backup.
+4. Select the JSON backup. Loading replaces the current planner data on that device.
+5. Repeat the backup/import process whenever you want to move the latest data.
+
+For automatic multi-device sync, the application code must be extended with authentication and a cloud database (for example Supabase or Firebase). Deploying the existing HTML file alone cannot enable automatic sync.
+
+SUPABASE SYNC (CURRENT APP)
+1. In the Supabase project, open SQL Editor and run supabase-setup.sql.
+2. Open Authentication -> URL Configuration and add the local app URL and the eventual Vercel URL to the allowed redirect URLs.
+3. Open Authentication -> Providers -> Email. Email/password sign-in is used by the app. Email confirmation may be enabled or disabled in Supabase.
+4. Deploy index.html and cloud.js together. The planner uses cloud.js for sign-in and automatic sync; localStorage remains a device cache and the backup feature remains available.
+5. On first sign-in, the app imports that browser's existing planner state if the account has no cloud row. On later devices, the cloud copy is loaded automatically.
+
+The Supabase URL and publishable key are configured in cloud.js. The publishable key is intended for browser use; row-level security in supabase-setup.sql restricts data access to the signed-in account. Never put a service-role key in the site.
