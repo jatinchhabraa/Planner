@@ -573,6 +573,7 @@ body.is-sizing, body.is-sizing * { cursor: ns-resize !important; }
 .goals, .habits { display: flex; flex-direction: column; gap: .5rem; }
 .goal, .habit { border-radius: 1.1rem; background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px var(--hair); flex: none; }
 .goal.open { background: rgba(255, 255, 255, .1); }
+.goal.completed .goal-title { color: var(--mist); text-decoration: line-through; text-decoration-color: rgba(255,255,255,.42); }
 .goal-head { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .15rem 1rem; width: 100%; text-align: left; padding: .8rem 1rem .8rem 3rem; border-radius: 1.1rem; align-items: baseline; }
 .goal-head { cursor: pointer; }
 .goal-title { padding: 0; text-align: left; font-size: 1.2rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -6456,13 +6457,13 @@ window.BODY={"front":{"chest":"M272.91 422.84c-18.95-17.19-22-57-12.64-78.79 5.5
   function goalRow(g) {
     var open = ui.goalOpen === g.id, pr = progress(g), t = A.today();
     function flip() { ui.goalOpen = open ? null : g.id; A.render(); }
-    var counted = g.habitId && habitCount(g.habitId, A.planYear()) != null, horizon = g.month ? (g.month <= 4 ? 'Short-term' : g.month <= 7 ? 'Mid-term' : 'Long-term') : '', extra = [g.month ? 'by ' + D.MONTH_NAMES[g.month - 1] : '', pr.frac === 1 ? 'reached' : ''].filter(Boolean);
+    var counted = g.habitId && habitCount(g.habitId, A.planYear()) != null, horizon = g.month ? (g.month <= 4 ? 'Short-term' : g.month <= 7 ? 'Mid-term' : 'Long-term') : '', extra = [g.month ? 'by ' + D.MONTH_NAMES[g.month - 1] : '', g.done ? 'completed' : pr.frac === 1 ? 'reached' : ''].filter(Boolean);
     var head = h('div.goal-head', { onclick: function (e) { if (!e.target.closest('button, input')) flip(); } },
       h('button.goal-grip', { type: 'button', title: 'Drag to reorder within this deadline group', 'aria-label': 'Drag to reorder ' + g.title, onpointerdown: function (e) { startGoalDrag(e, g.id); } }, '\u2630'),
       h('button.goal-title', { type: 'button', 'aria-expanded': String(open), 'data-fk': 'goal-' + g.id, text: g.title, dir: 'auto', onclick: flip }),
       h('span.goal-meta', null, g.target ? [counted ? pr.text.split(' of ')[0] : editHave(g), ' of ', editTarget(g)] : pr.text, extra.length ? (pr.text ? ' \u00b7 ' : '') + extra.join(' \u00b7 ') : '', horizon ? h('span.goal-horizon', { text: horizon }) : null),
       pr.frac != null ? h('span.pbar', { role: 'img', 'aria-label': Math.round(pr.frac * 100) + ' percent' }, h('i', { style: 'transform:scaleX(' + pr.frac + ')' })) : null);
-    if (!open) return h('li.goal', { key: 'goal-' + g.id, 'data-gid': g.id }, head);
+    if (!open) return h('li.goal' + (g.done ? '.completed' : ''), { key: 'goal-' + g.id, 'data-gid': g.id }, head);
     var linked = g.habitId && A.byId(S.get().habits, g.habitId);
     var liveTitle = A.liveBox({ key: 'gt-' + g.id, get: function () { return (A.byId(S.get().goals, g.id) || g).title; }, set: function (s, v) { var x = A.byId(s.goals, g.id); if (x) x.title = v; }, ok: function (v) { return !!v; } });
     var liveWhy = A.liveBox({ key: 'gw-' + g.id, get: function () { return (A.byId(S.get().goals, g.id) || g).why || ''; }, set: function (s, v) { var x = A.byId(s.goals, g.id); if (x) x.why = v; } });
@@ -6478,7 +6479,7 @@ window.BODY={"front":{"chest":"M272.91 422.84c-18.95-17.19-22-57-12.64-78.79 5.5
       var n = parseFloat(String(this.value).replace(/[^\d.]/g, ''));
       goalChange(g.id, function (x) { if (x.target) setHave(x, n >= 0 ? n : 0); }, 'Saved');
     } });
-    return h('li.goal.open', { key: 'goal-' + g.id, 'data-gid': g.id }, head, h('div.goal-detail', null,
+    return h('li.goal.open' + (g.done ? '.completed' : ''), { key: 'goal-' + g.id, 'data-gid': g.id }, head, h('div.goal-detail', null,
       title, why,
       h('ul.list.steps', null, g.steps.map(function (st) {
         return h('li.item' + (st.done ? '.done' : ''), { key: 'st-' + st.id },
@@ -6501,7 +6502,7 @@ window.BODY={"front":{"chest":"M272.91 422.84c-18.95-17.19-22-57-12.64-78.79 5.5
           h('option', { value: '', text: S.get().habits.length ? 'None' : 'No habits yet' }), S.get().habits.map(function (hb) { return h('option', { value: hb.id, text: hb.name, selected: g.habitId === hb.id }); }))),
         h('label.gcell', { key: 'c-month' }, h('span', { text: 'Aim for' }), h('select.field', { 'data-fk': 'gmo-' + g.id, onchange: function () { var v = +this.value; goalChange(g.id, function (x) { x.month = v || null; }, 'Saved'); } },
           h('option', { value: '', text: 'Any time in ' + A.planYear() }), D.MONTH_NAMES.map(function (m, i) { return h('option', { value: i + 1, text: m, selected: g.month === i + 1 }); })))),
-      h('div.goal-foot', null, h('button.btn.ghost.danger', { type: 'button', 'data-fk': 'gd-' + g.id, onclick: function () {
+      h('div.goal-foot', null, h('button.btn.solid', { type: 'button', 'aria-pressed': String(!!g.done), 'data-fk': 'gc-' + g.id, onclick: function () { goalChange(g.id, function (x) { x.done = !x.done; }, g.done ? 'Goal reopened' : 'Goal completed'); } }, g.done ? 'Reopen goal' : 'Mark completed'), h('button.btn.ghost.danger', { type: 'button', 'data-fk': 'gd-' + g.id, onclick: function () {
         ui.goalOpen = null;
         A.toast('Goal deleted', A.change(function (s) { s.goals = s.goals.filter(function (x) { return x.id !== g.id; }); }));
       } }, icon('trash'), 'Delete goal'))));
