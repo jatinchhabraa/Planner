@@ -573,9 +573,13 @@ body.is-sizing, body.is-sizing * { cursor: ns-resize !important; }
 .goals, .habits { display: flex; flex-direction: column; gap: .5rem; }
 .goal, .habit { border-radius: 1.1rem; background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px var(--hair); flex: none; }
 .goal.open { background: rgba(255, 255, 255, .1); }
-.goal-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .15rem 1rem; width: 100%; text-align: left; padding: .8rem 1rem; border-radius: 1.1rem; align-items: baseline; }
+.goal-head { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .15rem 1rem; width: 100%; text-align: left; padding: .8rem 1rem .8rem 3rem; border-radius: 1.1rem; align-items: baseline; }
 .goal-head { cursor: pointer; }
 .goal-title { padding: 0; text-align: left; font-size: 1.2rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.goal-grip { position: absolute; left: .65rem; top: 50%; transform: translateY(-50%); width: 2rem; height: 2.4rem; display: grid; place-items: center; color: var(--mist); cursor: grab; touch-action: none; user-select: none; border-radius: .55rem; }
+.goal-grip:active { cursor: grabbing; background: rgba(255,255,255,.12); }
+.goal.dragging { opacity: .42; }
+.goal.over { box-shadow: inset 0 0 0 2px var(--ice); }
 .goal-meta { color: var(--mist); font-size: .95rem; white-space: nowrap; }
 .goal-horizon { display: inline-block; margin-left: .5rem; padding: .12rem .48rem; border-radius: 999px; background: rgba(116, 190, 255, .15); color: var(--ice); font-size: .78rem; font-weight: 600; white-space: nowrap; }
 .reached { color: var(--ice); font-weight: 500; }
@@ -1039,7 +1043,8 @@ i.now { background: var(--lamp); box-shadow: 0 0 .5rem rgba(var(--rgb), .9); }
   .result { flex-direction: column; gap: .1rem; align-items: stretch; }
   .result .item-title { max-width: 100%; }
   .goal-grid { grid-template-columns: 1fr; }
-  .goal-head { grid-template-columns: 1fr; }
+  .goal-head { grid-template-columns: minmax(0, 1fr); padding-right: .7rem; }
+  .goal-meta { white-space: normal; }
   .goal-meta { white-space: normal; }
   .habit { grid-template-columns: 1fr; }
   .hgrid { grid-template-columns: repeat(16, minmax(0, 1fr)); grid-auto-rows: auto; gap: 3px; }
@@ -6405,17 +6410,30 @@ window.BODY={"front":{"chest":"M272.91 422.84c-18.95-17.19-22-57-12.64-78.79 5.5
     var undo = A.change(function (s) { var g = A.byId(s.goals, id); if (g) fn(g, s); });
     if (undo && msg) A.toast(msg, undo);
   }
-  function moveGoal(id, dir) {
-    var ordered = S.get().goals.slice().sort(function (a, b) {
-      if (!!a.done !== !!b.done) return a.done ? 1 : -1;
-      return (a.month || 13) - (b.month || 13);
-    });
-    var at = ordered.findIndex(function (g) { return g.id === id; }), next = at + dir;
-    if (at < 0 || next < 0 || next >= ordered.length || ordered[next].month !== ordered[at].month || !!ordered[next].done !== !!ordered[at].done) return;
-    A.change(function (s) {
-      var i = s.goals.findIndex(function (g) { return g.id === ordered[at].id; }), j = s.goals.findIndex(function (g) { return g.id === ordered[next].id; });
-      if (i >= 0 && j >= 0) { var g = s.goals[i]; s.goals[i] = s.goals[j]; s.goals[j] = g; }
-    });
+  var goalDrag = null;
+  function reorderGoals(from, to) {
+    if (!from || !to || from === to) return;
+    var all = S.get().goals, source = A.byId(all, from), target = A.byId(all, to);
+    if (!source || !target || source.month !== target.month || !!source.done !== !!target.done) return;
+    A.change(function (s) { var a = s.goals.findIndex(function (g) { return g.id === from; }), b = s.goals.findIndex(function (g) { return g.id === to; }); if (a >= 0 && b >= 0) { var item = s.goals.splice(a, 1)[0]; s.goals.splice(b, 0, item); } });
+  }
+  function startGoalDrag(e, id) {
+    if (e.button != null && e.button !== 0) return;
+    var x = e.clientX, y = e.clientY, on = false, over = null, ghost, touch = e.pointerType === 'touch', pid = e.pointerId, node = document.querySelector('[data-gid="' + id + '"]'), timer;
+    function begin() { on = true; ghost = h('div.dragghost.carry', { text: (A.byId(S.get().goals, id) || {}).title || 'Goal', style: 'left:' + (x - 20) + 'px;top:' + (y - 18) + 'px' }); document.body.appendChild(ghost); document.body.classList.add('is-dragging'); if (node) node.classList.add('dragging'); }
+    function stop() { clearTimeout(timer); window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', stop); document.removeEventListener('touchmove', still); if (ghost) ghost.remove(); if (over) over.classList.remove('over'); if (node) node.classList.remove('dragging'); document.body.classList.remove('is-dragging'); }
+    function still(ev) { if (on) ev.preventDefault(); }
+    function mv(ev) {
+      if (ev.pointerId !== pid) return;
+      var dx = ev.clientX - x, dy = ev.clientY - y, u;
+      if (!on) { if (Math.abs(dx) + Math.abs(dy) < (touch ? 12 : 7)) return; if (touch) { stop(); return; } begin(); }
+      ghost.style.transform = 'translate(' + dx + 'px,' + dy + 'px)'; u = document.elementFromPoint(ev.clientX, ev.clientY); u = u && u.closest('[data-gid]');
+      if (u === node || (u && (A.byId(S.get().goals, id).month !== A.byId(S.get().goals, u.getAttribute('data-gid')).month || !!A.byId(S.get().goals, id).done !== !!A.byId(S.get().goals, u.getAttribute('data-gid')).done))) u = null;
+      if (u !== over) { if (over) over.classList.remove('over'); if (u) u.classList.add('over'); over = u; }
+    }
+    function up(ev) { if (ev.pointerId !== pid) return; var target = over && over.getAttribute('data-gid'), was = on; stop(); if (was && target) reorderGoals(id, target); }
+    if (touch) timer = setTimeout(begin, 330);
+    window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', stop); document.addEventListener('touchmove', still, { passive: false });
   }
   var stepDrafts = A.kept('steps') || {}, goalDraft = A.kept('goal') || '';
   function noteStep(id, v) { if (v) stepDrafts[id] = v; else delete stepDrafts[id]; A.keep('steps', Object.keys(stepDrafts).length ? stepDrafts : null); }
@@ -6440,6 +6458,7 @@ window.BODY={"front":{"chest":"M272.91 422.84c-18.95-17.19-22-57-12.64-78.79 5.5
     function flip() { ui.goalOpen = open ? null : g.id; A.render(); }
     var counted = g.habitId && habitCount(g.habitId, A.planYear()) != null, horizon = g.month ? (g.month <= 4 ? 'Short-term' : g.month <= 7 ? 'Mid-term' : 'Long-term') : '', extra = [g.month ? 'by ' + D.MONTH_NAMES[g.month - 1] : '', pr.frac === 1 ? 'reached' : ''].filter(Boolean);
     var head = h('div.goal-head', { onclick: function (e) { if (!e.target.closest('button, input')) flip(); } },
+      h('button.goal-grip', { type: 'button', title: 'Drag to reorder within this deadline group', 'aria-label': 'Drag to reorder ' + g.title, onpointerdown: function (e) { startGoalDrag(e, g.id); } }, '\u2630'),
       h('button.goal-title', { type: 'button', 'aria-expanded': String(open), 'data-fk': 'goal-' + g.id, text: g.title, dir: 'auto', onclick: flip }),
       h('span.goal-meta', null, g.target ? [counted ? pr.text.split(' of ')[0] : editHave(g), ' of ', editTarget(g)] : pr.text, extra.length ? (pr.text ? ' \u00b7 ' : '') + extra.join(' \u00b7 ') : '', horizon ? h('span.goal-horizon', { text: horizon }) : null),
       pr.frac != null ? h('span.pbar', { role: 'img', 'aria-label': Math.round(pr.frac * 100) + ' percent' }, h('i', { style: 'transform:scaleX(' + pr.frac + ')' })) : null);
@@ -6459,7 +6478,7 @@ window.BODY={"front":{"chest":"M272.91 422.84c-18.95-17.19-22-57-12.64-78.79 5.5
       var n = parseFloat(String(this.value).replace(/[^\d.]/g, ''));
       goalChange(g.id, function (x) { if (x.target) setHave(x, n >= 0 ? n : 0); }, 'Saved');
     } });
-    return h('li.goal.open', { key: 'goal-' + g.id, 'data-gid': g.id, draggable: true, ondragstart: function (e) { e.dataTransfer.setData('text/plain', g.id); e.dataTransfer.effectAllowed = 'move'; }, ondragover: function (e) { e.preventDefault(); }, ondrop: function (e) { e.preventDefault(); var from = e.dataTransfer.getData('text/plain'), list = S.get().goals.slice().sort(function (a, b) { if (!!a.done !== !!b.done) return a.done ? 1 : -1; return (a.month || 13) - (b.month || 13); }), fi = list.findIndex(function (x) { return x.id === from; }), ti = list.findIndex(function (x) { return x.id === g.id; }); if (fi >= 0 && ti >= 0 && list[fi].month === list[ti].month && !!list[fi].done === !!list[ti].done) { A.change(function (s) { var a = s.goals.findIndex(function (x) { return x.id === from; }), b = s.goals.findIndex(function (x) { return x.id === g.id; }); if (a >= 0 && b >= 0) { var item = s.goals.splice(a, 1)[0]; s.goals.splice(b, 0, item); } }); } } }, head, h('div.goal-detail', null,
+    return h('li.goal.open', { key: 'goal-' + g.id, 'data-gid': g.id }, head, h('div.goal-detail', null,
       title, why,
       h('ul.list.steps', null, g.steps.map(function (st) {
         return h('li.item' + (st.done ? '.done' : ''), { key: 'st-' + st.id },
@@ -6482,7 +6501,7 @@ window.BODY={"front":{"chest":"M272.91 422.84c-18.95-17.19-22-57-12.64-78.79 5.5
           h('option', { value: '', text: S.get().habits.length ? 'None' : 'No habits yet' }), S.get().habits.map(function (hb) { return h('option', { value: hb.id, text: hb.name, selected: g.habitId === hb.id }); }))),
         h('label.gcell', { key: 'c-month' }, h('span', { text: 'Aim for' }), h('select.field', { 'data-fk': 'gmo-' + g.id, onchange: function () { var v = +this.value; goalChange(g.id, function (x) { x.month = v || null; }, 'Saved'); } },
           h('option', { value: '', text: 'Any time in ' + A.planYear() }), D.MONTH_NAMES.map(function (m, i) { return h('option', { value: i + 1, text: m, selected: g.month === i + 1 }); })))),
-      h('div.goal-foot', null, h('button.btn', { type: 'button', 'aria-label': 'Move goal earlier', onclick: function () { moveGoal(g.id, -1); } }, 'Move up'), h('button.btn', { type: 'button', 'aria-label': 'Move goal later', onclick: function () { moveGoal(g.id, 1); } }, 'Move down'), h('button.btn.ghost.danger', { type: 'button', 'data-fk': 'gd-' + g.id, onclick: function () {
+      h('div.goal-foot', null, h('button.btn.ghost.danger', { type: 'button', 'data-fk': 'gd-' + g.id, onclick: function () {
         ui.goalOpen = null;
         A.toast('Goal deleted', A.change(function (s) { s.goals = s.goals.filter(function (x) { return x.id !== g.id; }); }));
       } }, icon('trash'), 'Delete goal'))));
