@@ -6405,6 +6405,18 @@ window.BODY={"front":{"chest":"M272.91 422.84c-18.95-17.19-22-57-12.64-78.79 5.5
     var undo = A.change(function (s) { var g = A.byId(s.goals, id); if (g) fn(g, s); });
     if (undo && msg) A.toast(msg, undo);
   }
+  function moveGoal(id, dir) {
+    var ordered = S.get().goals.slice().sort(function (a, b) {
+      if (!!a.done !== !!b.done) return a.done ? 1 : -1;
+      return (a.month || 13) - (b.month || 13);
+    });
+    var at = ordered.findIndex(function (g) { return g.id === id; }), next = at + dir;
+    if (at < 0 || next < 0 || next >= ordered.length || ordered[next].month !== ordered[at].month || !!ordered[next].done !== !!ordered[at].done) return;
+    A.change(function (s) {
+      var i = s.goals.findIndex(function (g) { return g.id === ordered[at].id; }), j = s.goals.findIndex(function (g) { return g.id === ordered[next].id; });
+      if (i >= 0 && j >= 0) { var g = s.goals[i]; s.goals[i] = s.goals[j]; s.goals[j] = g; }
+    });
+  }
   var stepDrafts = A.kept('steps') || {}, goalDraft = A.kept('goal') || '';
   function noteStep(id, v) { if (v) stepDrafts[id] = v; else delete stepDrafts[id]; A.keep('steps', Object.keys(stepDrafts).length ? stepDrafts : null); }
   /* the count, the number to reach and the words of a step can be changed where they stand */
@@ -6447,7 +6459,7 @@ window.BODY={"front":{"chest":"M272.91 422.84c-18.95-17.19-22-57-12.64-78.79 5.5
       var n = parseFloat(String(this.value).replace(/[^\d.]/g, ''));
       goalChange(g.id, function (x) { if (x.target) setHave(x, n >= 0 ? n : 0); }, 'Saved');
     } });
-    return h('li.goal.open', { key: 'goal-' + g.id, 'data-gid': g.id }, head, h('div.goal-detail', null,
+    return h('li.goal.open', { key: 'goal-' + g.id, 'data-gid': g.id, draggable: true, ondragstart: function (e) { e.dataTransfer.setData('text/plain', g.id); e.dataTransfer.effectAllowed = 'move'; }, ondragover: function (e) { e.preventDefault(); }, ondrop: function (e) { e.preventDefault(); var from = e.dataTransfer.getData('text/plain'), list = S.get().goals.slice().sort(function (a, b) { if (!!a.done !== !!b.done) return a.done ? 1 : -1; return (a.month || 13) - (b.month || 13); }), fi = list.findIndex(function (x) { return x.id === from; }), ti = list.findIndex(function (x) { return x.id === g.id; }); if (fi >= 0 && ti >= 0 && list[fi].month === list[ti].month && !!list[fi].done === !!list[ti].done) { A.change(function (s) { var a = s.goals.findIndex(function (x) { return x.id === from; }), b = s.goals.findIndex(function (x) { return x.id === g.id; }); if (a >= 0 && b >= 0) { var item = s.goals.splice(a, 1)[0]; s.goals.splice(b, 0, item); } }); } } }, head, h('div.goal-detail', null,
       title, why,
       h('ul.list.steps', null, g.steps.map(function (st) {
         return h('li.item' + (st.done ? '.done' : ''), { key: 'st-' + st.id },
@@ -6470,7 +6482,7 @@ window.BODY={"front":{"chest":"M272.91 422.84c-18.95-17.19-22-57-12.64-78.79 5.5
           h('option', { value: '', text: S.get().habits.length ? 'None' : 'No habits yet' }), S.get().habits.map(function (hb) { return h('option', { value: hb.id, text: hb.name, selected: g.habitId === hb.id }); }))),
         h('label.gcell', { key: 'c-month' }, h('span', { text: 'Aim for' }), h('select.field', { 'data-fk': 'gmo-' + g.id, onchange: function () { var v = +this.value; goalChange(g.id, function (x) { x.month = v || null; }, 'Saved'); } },
           h('option', { value: '', text: 'Any time in ' + A.planYear() }), D.MONTH_NAMES.map(function (m, i) { return h('option', { value: i + 1, text: m, selected: g.month === i + 1 }); })))),
-      h('div.goal-foot', null, h('button.btn.ghost.danger', { type: 'button', 'data-fk': 'gd-' + g.id, onclick: function () {
+      h('div.goal-foot', null, h('button.btn', { type: 'button', 'aria-label': 'Move goal earlier', onclick: function () { moveGoal(g.id, -1); } }, 'Move up'), h('button.btn', { type: 'button', 'aria-label': 'Move goal later', onclick: function () { moveGoal(g.id, 1); } }, 'Move down'), h('button.btn.ghost.danger', { type: 'button', 'data-fk': 'gd-' + g.id, onclick: function () {
         ui.goalOpen = null;
         A.toast('Goal deleted', A.change(function (s) { s.goals = s.goals.filter(function (x) { return x.id !== g.id; }); }));
       } }, icon('trash'), 'Delete goal'))));
@@ -6502,7 +6514,7 @@ window.BODY={"front":{"chest":"M272.91 422.84c-18.95-17.19-22-57-12.64-78.79 5.5
       var goals = S.get().goals.slice().sort(function (a, b) {
         if (!!a.done !== !!b.done) return a.done ? 1 : -1;
         var am = a.month || 13, bm = b.month || 13;
-        return am - bm || String(a.created || '').localeCompare(String(b.created || '')) || String(a.title || '').localeCompare(String(b.title || ''));
+        return am - bm;
       });
       var add = h('input.field', { type: 'text', value: goalDraft, placeholder: document.documentElement.classList.contains('phone') ? 'Like: read 12 books' : 'Add a goal, like: read 12 books', 'aria-label': 'Add a goal', 'data-fk': 'goal-add', 'data-draft': true, maxlength: 300, dir: 'auto', enterkeyhint: 'done', oninput: function () { goalDraft = this.value; A.keep('goal', goalDraft); } });
       A.patch(box, h('div.pageview.goalsview', null, bar('What you want from ' + A.planYear()),
